@@ -34,6 +34,38 @@ meshtastic_telemetry_device_air_util_tx_percent = meter.create_gauge(
     name="meshtastic_telemetry_device_air_util_tx_percent",
 )
 
+meshtastic_telemetry_local_stats_noise_floor_dbm = meter.create_gauge(
+    name="meshtastic_telemetry_local_stats_noise_floor_dbm",
+)
+
+meshtastic_telemetry_local_stats_uptime_seconds = meter.create_gauge(
+    name="meshtastic_telemetry_local_stats_uptime_seconds",
+)
+
+meshtastic_telemetry_local_stats_packets_total = meter.create_counter(
+    name="meshtastic_telemetry_local_stats_packets_total",
+)
+
+meshtastic_telemetry_local_stats_relay_total = meter.create_counter(
+    name="meshtastic_telemetry_local_stats_relay_total",
+)
+
+meshtastic_telemetry_local_stats_num_online_nodes = meter.create_gauge(
+    name="meshtastic_telemetry_local_stats_num_online_nodes",
+)
+
+meshtastic_telemetry_local_stats_num_total_nodes = meter.create_gauge(
+    name="meshtastic_telemetry_local_stats_num_total_nodes",
+)
+
+meshtastic_node_info_reboot_count = meter.create_gauge(
+    name="meshtastic_node_info_reboot_count",
+)
+
+meshtastic_node_info_firmware_info = meter.create_gauge(
+    name="meshtastic_node_info_firmware_info",
+)
+
 meshtastic_telemetry_env_temperature_celsius = meter.create_gauge(
     name="meshtastic_telemetry_env_temperature_celsius",
 )

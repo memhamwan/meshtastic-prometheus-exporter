@@ -17,6 +17,7 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+
 import json
 import logging
 import os
@@ -43,7 +44,10 @@ from pubsub import pub
 
 from meshtastic_prometheus_exporter.metrics import *
 from meshtastic_prometheus_exporter.neighborinfo import on_meshtastic_neighborinfo_app
-from meshtastic_prometheus_exporter.nodeinfo import on_meshtastic_nodeinfo_app
+from meshtastic_prometheus_exporter.nodeinfo import (
+    on_meshtastic_nodeinfo_app,
+    on_my_node_info,
+)
 from meshtastic_prometheus_exporter.telemetry import on_meshtastic_telemetry_app
 from meshtastic_prometheus_exporter.util import (
     get_decoded_node_metadata_from_cache,
@@ -94,7 +98,10 @@ config = {
     "log_level": os.environ.get("LOG_LEVEL", "INFO"),
     "log_color": os.environ.get("LOG_COLOR", True),
     "flood_expire_time": int(os.environ.get("FLOOD_EXPIRE_TIME", 10 * 60)),
-    "enable_sentry": os.environ.get("ENABLE_SENTRY", True),
+    # memhamwan fork: default error reporting off. Upstream defaults it on,
+    # sending unmodified MeshPackets to hacktegic's Sentry — not appropriate
+    # for this fork.
+    "enable_sentry": os.environ.get("ENABLE_SENTRY", "0"),
     "sentry_dsn": os.environ.get(
         "SENTRY_DSN",
         "https://d03452fcb06e7141c5c9a1d6ee370e8d@o4508362511286272.ingest.de.sentry.io/4508362517381200",
@@ -331,6 +338,7 @@ def on_native_connection_lost(interface, topic=pub.AUTO_TOPIC):
             )
 
             check_and_save_nodedb(iface, cache)
+            on_my_node_info(iface)
             logger.info("Successfully reconnected to TCP interface")
 
         except Exception as e:
@@ -369,7 +377,7 @@ def main():
             "Share ideas and vote for new features https://github.com/hacktegic/meshtastic-prometheus-exporter/discussions/categories/ideas"
         )
 
-        if int(config["enable_sentry"]) == 1:
+        if str(config["enable_sentry"]) in ("1", "True"):
             import sentry_sdk
             from sentry_sdk import add_breadcrumb
             from sentry_sdk.integrations.logging import LoggingIntegration
@@ -407,6 +415,7 @@ def main():
                 devPath=config.get("serial_device")
             )
             check_and_save_nodedb(iface, cache)
+            on_my_node_info(iface)
 
         elif config.get("meshtastic_interface") == "TCP":
             if config.get("tcp_reconnect_enabled") == "1":
@@ -433,12 +442,14 @@ def main():
                     portNumber=int(config.get("interface_tcp_port")),
                 )
             check_and_save_nodedb(iface, cache)
+            on_my_node_info(iface)
 
         elif config.get("meshtastic_interface") == "BLE":
             iface = meshtastic.ble_interface.BLEInterface(
                 address=config.get("interface_ble_addr"),
             )
             check_and_save_nodedb(iface, cache)
+            on_my_node_info(iface)
 
         elif config.get("meshtastic_interface") == "MQTT":
             mqttc = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)

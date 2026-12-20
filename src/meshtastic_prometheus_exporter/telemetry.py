@@ -5,6 +5,32 @@ from meshtastic_prometheus_exporter.util import get_decoded_node_metadata_from_c
 
 logger = logging.getLogger("meshtastic_prometheus_exporter")
 
+# Last absolute counter values observed per (source, family, direction/kind),
+# used to add deltas to the cumulative counters below. See _add_absolute_counter.
+_local_stats_last_counters = {}
+
+
+def _add_absolute_counter(counter, key, value, attributes):
+    """Add an absolute device counter to a cumulative counter.
+
+    The node reports totals accumulated since boot in its local stats. Track the
+    previous observation and add the delta, so the cumulative counter advances
+    by what actually happened. The first observation seeds the tracker without
+    adding (the exporter's counter starts at zero and only counts from now on),
+    and a value that went backwards means the node rebooted: seed the tracker
+    again without adding, so the next observation continues from the fresh
+    baseline. No artificial spike at reboots; the counts the exporter did not
+    observe before a reboot are simply not included.
+    """
+    last = _local_stats_last_counters.get(key)
+    _local_stats_last_counters[key] = value
+    if last is None or value <= last:
+        logger.debug(
+            f"Counter {key} observed at {value} ({'first' if last is None else 'reset or unchanged'}); seeding without adding"
+        )
+        return
+    counter.add(value - last, attributes=attributes)
+
 
 def on_device_metrics_telemetry(packet, attributes):
     logger.info(f"MeshPacket {packet['id']} is device metrics telemetry")
@@ -30,6 +56,62 @@ def on_device_metrics_telemetry(packet, attributes):
         )
 
 
+def on_local_stats_telemetry(packet, attributes):
+    logger.info(f"MeshPacket {packet['id']} is local stats telemetry")
+    local_stats = packet["decoded"]["telemetry"]["localStats"]
+    source = attributes["source"]
+
+    if "noiseFloor" in local_stats:
+        meshtastic_telemetry_local_stats_noise_floor_dbm.set(
+            local_stats["noiseFloor"],
+            attributes=attributes,
+        )
+    if "uptimeSeconds" in local_stats:
+        meshtastic_telemetry_local_stats_uptime_seconds.set(
+            local_stats["uptimeSeconds"],
+            attributes=attributes,
+        )
+    if "numOnlineNodes" in local_stats:
+        meshtastic_telemetry_local_stats_num_online_nodes.set(
+            local_stats["numOnlineNodes"],
+            attributes=attributes,
+        )
+    if "numTotalNodes" in local_stats:
+        meshtastic_telemetry_local_stats_num_total_nodes.set(
+            local_stats["numTotalNodes"],
+            attributes=attributes,
+        )
+
+    packet_counters = {
+        "tx": "numPacketsTx",
+        "rx": "numPacketsRx",
+        "rx_bad": "numPacketsRxBad",
+    }
+    for direction, field in packet_counters.items():
+        if field in local_stats:
+            _add_absolute_counter(
+                meshtastic_telemetry_local_stats_packets_total,
+                (source, "packets", direction),
+                local_stats[field],
+                attributes | {"direction": direction},
+            )
+
+    relay_counters = {
+        "tx_relay": "numTxRelay",
+        "tx_dropped": "numTxDropped",
+        "tx_relay_canceled": "numTxRelayCanceled",
+        "rx_dupe": "numRxDupe",
+    }
+    for kind, field in relay_counters.items():
+        if field in local_stats:
+            _add_absolute_counter(
+                meshtastic_telemetry_local_stats_relay_total,
+                (source, "relay", kind),
+                local_stats[field],
+                attributes | {"kind": kind},
+            )
+
+
 def on_meshtastic_telemetry_app(packet, source_long_name, source_short_name):
     telemetry = packet["decoded"]["telemetry"]
     logger.debug(
@@ -43,6 +125,10 @@ def on_meshtastic_telemetry_app(packet, source_long_name, source_short_name):
     }
     if "deviceMetrics" in telemetry:
         on_device_metrics_telemetry(packet, telemetry_attributes)
+        return
+
+    if "localStats" in telemetry:
+        on_local_stats_telemetry(packet, telemetry_attributes)
         return
 
     if "environmentMetrics" in telemetry:
