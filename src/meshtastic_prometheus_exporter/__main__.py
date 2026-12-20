@@ -48,7 +48,10 @@ from meshtastic_prometheus_exporter.nodeinfo import (
     on_meshtastic_nodeinfo_app,
     on_my_node_info,
 )
-from meshtastic_prometheus_exporter.telemetry import on_meshtastic_telemetry_app
+from meshtastic_prometheus_exporter.telemetry import (
+    on_meshtastic_telemetry_app,
+    request_local_stats,
+)
 from meshtastic_prometheus_exporter.util import (
     get_decoded_node_metadata_from_cache,
     save_node_metadata_in_cache,
@@ -339,6 +342,7 @@ def on_native_connection_lost(interface, topic=pub.AUTO_TOPIC):
 
             check_and_save_nodedb(iface, cache)
             on_my_node_info(iface)
+            request_local_stats(iface)
             logger.info("Successfully reconnected to TCP interface")
 
         except Exception as e:
@@ -416,6 +420,7 @@ def main():
             )
             check_and_save_nodedb(iface, cache)
             on_my_node_info(iface)
+            request_local_stats(iface)
 
         elif config.get("meshtastic_interface") == "TCP":
             if config.get("tcp_reconnect_enabled") == "1":
@@ -443,6 +448,7 @@ def main():
                 )
             check_and_save_nodedb(iface, cache)
             on_my_node_info(iface)
+            request_local_stats(iface)
 
         elif config.get("meshtastic_interface") == "BLE":
             iface = meshtastic.ble_interface.BLEInterface(
@@ -450,6 +456,7 @@ def main():
             )
             check_and_save_nodedb(iface, cache)
             on_my_node_info(iface)
+            request_local_stats(iface)
 
         elif config.get("meshtastic_interface") == "MQTT":
             mqttc = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)

@@ -5,6 +5,34 @@ from meshtastic_prometheus_exporter.util import get_decoded_node_metadata_from_c
 
 logger = logging.getLogger("meshtastic_prometheus_exporter")
 
+
+def request_local_stats(iface):
+    """Ask the connected device for an immediate LocalStats reading.
+
+    The device streams local stats to a connected client every 15 minutes; a
+    request makes it reply right away, so the first sample lands on connect
+    instead of after the interval.
+    """
+    try:
+        from meshtastic.protobuf import portnums_pb2, telemetry_pb2
+
+        my_info = getattr(iface, "myInfo", None)
+        if my_info is None:
+            logger.warning("MyNodeInfo not available yet; skipping local stats request")
+            return
+        request = telemetry_pb2.Telemetry()
+        request.local_stats.SetInParent()
+        iface.sendData(
+            packet=request,
+            destinationId=my_info.my_node_num,
+            portNum=portnums_pb2.PortNum.TELEMETRY_APP,
+            wantResponse=True,
+        )
+        logger.info("Requested local stats from the connected device")
+    except Exception as e:  # noqa: BLE001 - never fail the connect over this
+        logger.warning(f"Could not request local stats from the device: {e}")
+
+
 # Last absolute counter values observed per (source, family, direction/kind),
 # used to add deltas to the cumulative counters below. See _add_absolute_counter.
 _local_stats_last_counters = {}
