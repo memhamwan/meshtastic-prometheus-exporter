@@ -44,6 +44,12 @@ absolute totals since boot; the exporter adds deltas, so PromQL `rate()` and
 artificial spike appears at the reset — the unobserved tail before the reboot is
 simply not counted.
 
+Absence semantics: proto3 drops zero-valued fields, so `noise_floor` is absent
+from the wire whenever the firmware has no valid sample (e.g. portduino builds
+where `hasNoiseFloorSamples()` stays false after boot), and `channel_utilization`
+reads 0.0 on a quiet channel. The affected gauges simply hold their last value —
+dashboards should treat a missing series and a stale value the same way.
+
 `meshtastic_node_info_reboot_count` and `meshtastic_node_info_firmware_info`
 come from `MyNodeInfo`, which arrives on every connect. The gauge carries
 `pio_env`, `firmware_edition` and `min_app_version` attributes; the node number
