@@ -23,7 +23,7 @@ def request_local_stats(iface):
         request = telemetry_pb2.Telemetry()
         request.local_stats.SetInParent()
         iface.sendData(
-            packet=request,
+            request,
             destinationId=my_info.my_node_num,
             portNum=portnums_pb2.PortNum.TELEMETRY_APP,
             wantResponse=True,
