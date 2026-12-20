@@ -146,7 +146,14 @@ try:
     metrics.set_meter_provider(provider)
     meter = metrics.get_meter("meshtastic_prometheus_exporter")
 
+    # memhamwan fork: the packet-id dedup and the node metadata used to share
+    # one TTLCache whose ttl was the flood expiry (10 min) — the NodeDB metadata
+    # seeded at connect expired 10 minutes in, after which every telemetry
+    # packet was dropped ("NodeInfo is not yet known") until the node's next
+    # mesh-wide NodeInfo broadcast, hours later. Metadata now lives in a
+    # persistent dict; only the packet-id dedup keeps the flood TTL.
     cache = TTLCache(maxsize=10000, ttl=config["flood_expire_time"])
+    node_metadata = {}
 
 except Exception as e:
     logger.fatal(
@@ -220,21 +227,23 @@ def on_meshtastic_mesh_packet(packet):
 
     source = packet["decoded"].get("source", packet["from"])
 
-    source_long_name = get_decoded_node_metadata_from_cache(cache, source, "long_name")
+    source_long_name = get_decoded_node_metadata_from_cache(
+        node_metadata, source, "long_name"
+    )
     source_short_name = get_decoded_node_metadata_from_cache(
-        cache, source, "short_name"
+        node_metadata, source, "short_name"
     )
     from_long_name = get_decoded_node_metadata_from_cache(
-        cache, packet["from"], "long_name"
+        node_metadata, packet["from"], "long_name"
     )
     from_short_name = get_decoded_node_metadata_from_cache(
-        cache, packet["from"], "short_name"
+        node_metadata, packet["from"], "short_name"
     )
     to_long_name = get_decoded_node_metadata_from_cache(
-        cache, packet["to"], "long_name"
+        node_metadata, packet["to"], "long_name"
     )
     to_short_name = get_decoded_node_metadata_from_cache(
-        cache, packet["to"], "short_name"
+        node_metadata, packet["to"], "short_name"
     )
 
     # https://buf.build/meshtastic/protobufs/file/main:meshtastic/portnums.proto
@@ -259,10 +268,10 @@ def on_meshtastic_mesh_packet(packet):
         },
     )
     if packet["decoded"]["portnum"] == "NODEINFO_APP":
-        on_meshtastic_nodeinfo_app(cache, packet)
+        on_meshtastic_nodeinfo_app(node_metadata, packet)
     else:
         known_source = (
-            get_decoded_node_metadata_from_cache(cache, source, "long_name")
+            get_decoded_node_metadata_from_cache(node_metadata, source, "long_name")
             != "unknown"
         )
 
@@ -277,7 +286,7 @@ def on_meshtastic_mesh_packet(packet):
 
     if packet["decoded"]["portnum"] == "NEIGHBORINFO_APP":
         on_meshtastic_neighborinfo_app(
-            cache, packet, source_long_name, source_short_name
+            node_metadata, packet, source_long_name, source_short_name
         )
 
 
@@ -340,7 +349,7 @@ def on_native_connection_lost(interface, topic=pub.AUTO_TOPIC):
                 retry_delay=config.get("tcp_reconnect_delay"),
             )
 
-            check_and_save_nodedb(iface, cache)
+            check_and_save_nodedb(iface, node_metadata)
             on_my_node_info(iface)
             request_local_stats(iface)
             logger.info("Successfully reconnected to TCP interface")
@@ -352,14 +361,14 @@ def on_native_connection_lost(interface, topic=pub.AUTO_TOPIC):
                 sys.exit(1)
 
 
-def check_and_save_nodedb(iface, cache):
+def check_and_save_nodedb(iface, node_metadata):
     if hasattr(iface, "nodes") and len(iface.nodes) > 0:
         logger.info(
             f"NodeDB is available, saving metadata in cache for {len(iface.nodes.values())} nodes"
         )
         for n in iface.nodes.values():
             save_node_metadata_in_cache(
-                cache,
+                node_metadata,
                 n["num"],
                 {
                     "longName": n["user"]["longName"],
@@ -418,7 +427,7 @@ def main():
             iface = meshtastic.serial_interface.SerialInterface(
                 devPath=config.get("serial_device")
             )
-            check_and_save_nodedb(iface, cache)
+            check_and_save_nodedb(iface, node_metadata)
             on_my_node_info(iface)
             request_local_stats(iface)
 
@@ -446,7 +455,7 @@ def main():
                     hostname=config.get("interface_tcp_addr"),
                     portNumber=int(config.get("interface_tcp_port")),
                 )
-            check_and_save_nodedb(iface, cache)
+            check_and_save_nodedb(iface, node_metadata)
             on_my_node_info(iface)
             request_local_stats(iface)
 
@@ -454,7 +463,7 @@ def main():
             iface = meshtastic.ble_interface.BLEInterface(
                 address=config.get("interface_ble_addr"),
             )
-            check_and_save_nodedb(iface, cache)
+            check_and_save_nodedb(iface, node_metadata)
             on_my_node_info(iface)
             request_local_stats(iface)
 
@@ -477,7 +486,7 @@ def main():
                 keepalive=int(config["mqtt_keepalive"]),
             )
 
-            check_and_save_nodedb(object(), cache)
+            check_and_save_nodedb(object(), node_metadata)
             mqttc.loop_forever()
 
         while True:
