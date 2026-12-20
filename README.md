@@ -4,6 +4,8 @@
 
 Meshtastic Prometheus Exporter captures and parses every MeshPacket from your Meshtastic network, exposing detailed metrics about the packets. It supports data collection via MQTT, BLE, Serial, or TCP, and makes these metrics available to Prometheus. It comes with grafana dashboards that help visualize network performance, node status, and telemetry for real-time or historical monitoring.
 
+> **MemHamWAN fork:** this fork of [hacktegic/meshtastic-prometheus-exporter](https://github.com/hacktegic/meshtastic-prometheus-exporter) adds **LocalStats support** (noise floor, packet/relay counters, node counts — see [SUPPORTED_METRICS.md](SUPPORTED_METRICS.md#local-stats-metrics)) and node status from `MyNodeInfo` (`reboot_count`, build info). LocalStats only reaches a connected client, so run this exporter in TCP mode against your own node to see them. Container images publish to `ghcr.io/memhamwan/meshtastic-prometheus-exporter`; no PyPI publishing, and Sentry error reporting is off by default.
+
 ## Supported metrics
 
 See [SUPPORTED_METRICS.md](SUPPORTED_METRICS.md) for a list of supported metrics

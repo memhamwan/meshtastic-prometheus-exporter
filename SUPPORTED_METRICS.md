@@ -22,6 +22,33 @@
 | meshtastic_telemetry_power_ch2_current_amperes          | gauge   |
 | meshtastic_telemetry_power_ch3_voltage_volts            | gauge   |
 | meshtastic_telemetry_power_ch3_current_amperes          | gauge   |
+| meshtastic_telemetry_local_stats_noise_floor_dbm        | gauge   |
+| meshtastic_telemetry_local_stats_uptime_seconds         | gauge   |
+| meshtastic_telemetry_local_stats_packets_total          | counter |
+| meshtastic_telemetry_local_stats_relay_total            | counter |
+| meshtastic_telemetry_local_stats_num_online_nodes       | gauge   |
+| meshtastic_telemetry_local_stats_num_total_nodes        | gauge   |
+| meshtastic_node_info_reboot_count                       | gauge   |
+| meshtastic_node_info_firmware_info                      | gauge   |
+
+## Local stats metrics
+
+LocalStats only ever travels on the stream to a connected client (the device
+never broadcasts it to the mesh), so these metrics are only populated when the
+exporter runs with `MESHTASTIC_INTERFACE=TCP` (or SERIAL/BLE) against the node
+itself. Counter attributes: `meshtastic_telemetry_local_stats_packets_total`
+carries `direction="tx|rx|rx_bad"`, `meshtastic_telemetry_local_stats_relay_total`
+carries `kind="tx_relay|tx_dropped|tx_relay_canceled|rx_dupe"`. The node reports
+absolute totals since boot; the exporter adds deltas, so PromQL `rate()` and
+`increase()` work as usual. A reboot reseeds the baseline without adding, so no
+artificial spike appears at the reset — the unobserved tail before the reboot is
+simply not counted.
+
+`meshtastic_node_info_reboot_count` and `meshtastic_node_info_firmware_info`
+come from `MyNodeInfo`, which arrives on every connect. The gauge carries
+`pio_env`, `firmware_edition` and `min_app_version` attributes; the node number
+itself (`source` label) is read from the stream, since firmware 2.8 derives node
+numbers from the public key.
 
 ## Air quality metrics
 
